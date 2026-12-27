@@ -1,25 +1,32 @@
 package com.curestream.mobile.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.curestream.mobile.domain.model.MediaItem
 import com.curestream.mobile.ui.components.CoverImage
 import com.curestream.mobile.ui.components.EmptyState
 import com.curestream.mobile.ui.components.ErrorState
@@ -87,18 +94,38 @@ fun DetailScreen(
                 }
                 if (item.type == "BoxSet") {
                     if (state.seriesInSaga.isEmpty()) EmptyState("Esta saga no tiene series.")
-                    else state.seriesInSaga.forEach { series ->
-                        MediaCard(series, viewModel.imageUrl(series.id), viewModel.authHeader(), { onOpen(series.id) })
+                    else state.seriesInSaga.chunked(2).forEach { rowSeries ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            rowSeries.forEach { series ->
+                                MediaCard(
+                                    item = series,
+                                    imageUrl = viewModel.imageUrl(series.id),
+                                    authHeader = viewModel.authHeader(),
+                                    onClick = { onOpen(series.id) },
+                                    modifier = Modifier.weight(1f),
+                                    width = null,
+                                )
+                            }
+                            if (rowSeries.size == 1) Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
                 if (item.type == "Series") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        state.seasons.forEach { season ->
-                            FilterChip(
-                                selected = state.selectedSeasonId == season.id,
-                                onClick = { viewModel.selectSeason(season.id) },
-                                label = { Text(season.name) },
-                            )
+                    if (state.seasons.isNotEmpty()) {
+                        state.seasons.chunked(2).forEach { rowSeasons ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                rowSeasons.forEach { season ->
+                                    SeasonCard(
+                                        season = season,
+                                        selected = state.selectedSeasonId == season.id,
+                                        imageUrl = if (season.hasPrimaryImage) viewModel.imageUrl(season.id) else null,
+                                        authHeader = viewModel.authHeader(),
+                                        onClick = { viewModel.selectSeason(season.id) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (rowSeasons.size == 1) Spacer(Modifier.weight(1f))
+                            }
                         }
                     }
                     if (state.episodes.isEmpty()) EmptyState("Esta serie no tiene episodios en la temporada.")
@@ -125,5 +152,43 @@ fun DetailScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SeasonCard(
+    season: MediaItem,
+    selected: Boolean,
+    imageUrl: String?,
+    authHeader: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .then(
+                if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
+                else Modifier,
+            )
+            .clickable(onClick = onClick),
+    ) {
+        CoverImage(
+            name = season.name,
+            url = imageUrl,
+            authHeader = authHeader,
+            modifier = Modifier.fillMaxWidth(),
+            aspect = 16f / 9f,
+        )
+        Text(
+            season.name,
+            style = MaterialTheme.typography.titleMedium,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(10.dp),
+        )
     }
 }

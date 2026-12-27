@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -97,11 +98,13 @@ fun MediaCard(
     authHeader: String,
     onClick: () -> Unit,
     wide: Boolean = false,
+    modifier: Modifier = Modifier,
+    width: Dp? = if (wide) 220.dp else 132.dp,
 ) {
     val progress = progressRatio(item)
     Column(
-        Modifier
-            .width(if (wide) 220.dp else 132.dp)
+        modifier
+            .then(if (width != null) Modifier.width(width) else Modifier)
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .background(MaterialTheme.colorScheme.surface),

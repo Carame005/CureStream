@@ -407,8 +407,8 @@ label .row input { flex: 1; min-width: 220px; }
   100% { background-position: -100% 0; }
 }
 
-.player-content { padding: 0; height: 100vh; background: #000; overflow: hidden; }
-.player-content > .stack { padding: 28px; }
+.content.player-content { padding: 0; height: 100vh; background: #000; overflow: hidden; }
+.content.player-content > .stack { padding: 28px; }
 
 .player-wrap {
   display: flex;
