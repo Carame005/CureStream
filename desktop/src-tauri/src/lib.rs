@@ -111,6 +111,11 @@ pub fn run() {
             commands::get_library_items,
             commands::get_boxsets,
             commands::get_latest,
+            commands::get_resume,
+            commands::search_items,
+            commands::get_favorites,
+            commands::get_history,
+            commands::set_favorite,
             commands::get_item,
             commands::get_seasons,
             commands::get_episodes,
@@ -169,6 +174,8 @@ async fn handle_protocol(
 
     let target = if let Some(item_id) = path.strip_prefix("image/") {
         JellyfinClient::image_url(&info.server, item_id)
+    } else if let Some(item_id) = path.strip_prefix("backdrop/") {
+        JellyfinClient::backdrop_url(&info.server, item_id)
     } else if let Some(item_id) = path.strip_prefix("stream/") {
         let media_source_id = parsed
             .query_pairs()

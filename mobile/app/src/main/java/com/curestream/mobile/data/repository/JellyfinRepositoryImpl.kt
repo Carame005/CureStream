@@ -10,6 +10,7 @@ import com.curestream.mobile.domain.model.MediaItem
 import com.curestream.mobile.domain.model.PlaybackSession
 import com.curestream.mobile.domain.model.ServerConfig
 import com.curestream.mobile.domain.model.Session
+import com.curestream.mobile.domain.model.ThemePreference
 import com.curestream.mobile.domain.repository.JellyfinRepository
 import com.curestream.mobile.log.JsonLogger
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -38,7 +39,13 @@ class JellyfinRepositoryImpl @Inject constructor(
 
     override suspend fun saveServer(config: ServerConfig): HealthStatus {
         val status = health(config)
-        if (status.reachable) store.saveServer(config)
+        if (status.reachable) {
+            val previous = store.server()
+            store.saveServer(config)
+            if (previous != null && (previous.host != config.host || previous.port != config.port)) {
+                store.clearSession()
+            }
+        }
         return status
     }
 
@@ -101,12 +108,41 @@ class JellyfinRepositoryImpl @Inject constructor(
 
     override suspend fun latest(): List<MediaItem> {
         val session = requireSession()
-        return api(session.server).latest(session.userId).mapNotNull { it.toMedia() }.filter { it.type == "Series" }
+        return api(session.server).latest(session.userId).mapNotNull { it.toMedia() }
+            .filter { it.type == "Series" || it.type == "Movie" }
+    }
+
+    override suspend fun resume(): List<MediaItem> {
+        val session = requireSession()
+        return api(session.server).resume(session.userId).items.mapNotNull { it.toMedia() }
+    }
+
+    override suspend fun search(term: String): List<MediaItem> {
+        val trimmed = term.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val session = requireSession()
+        return api(session.server).search(session.userId, trimmed).items.mapNotNull { it.toMedia() }
+    }
+
+    override suspend fun favorites(): List<MediaItem> {
+        val session = requireSession()
+        return api(session.server).favorites(session.userId).items.mapNotNull { it.toMedia() }
+    }
+
+    override suspend fun history(): List<MediaItem> {
+        val session = requireSession()
+        return api(session.server).history(session.userId).items.mapNotNull { it.toMedia() }
+    }
+
+    override suspend fun setFavorite(itemId: String, favorite: Boolean) {
+        val session = requireSession()
+        val client = api(session.server)
+        if (favorite) client.addFavorite(session.userId, itemId) else client.removeFavorite(session.userId, itemId)
     }
 
     override suspend fun item(itemId: String): MediaItem {
         val session = requireSession()
-        return api(session.server).item(itemId, session.userId).toMedia()
+        return api(session.server).item(session.userId, itemId).toMedia()
             ?: error("No se encontró el título")
     }
 
@@ -188,6 +224,17 @@ class JellyfinRepositoryImpl @Inject constructor(
         return "${server.baseUrl()}Items/$itemId/Images/Primary?maxWidth=480&quality=90"
     }
 
+    override fun backdropUrl(itemId: String): String {
+        val server = store.server() ?: return ""
+        return "${server.baseUrl()}Items/$itemId/Images/Backdrop/0?maxWidth=1280&quality=85"
+    }
+
+    override fun themePreference(): ThemePreference = store.themePreference()
+
+    override fun saveThemePreference(preference: ThemePreference) {
+        store.saveThemePreference(preference)
+    }
+
     override fun authHeader(): String {
         val session = store.session()
         val deviceId = store.deviceId()
@@ -211,6 +258,13 @@ class JellyfinRepositoryImpl @Inject constructor(
 
 private fun ItemDto.toMedia(): MediaItem? {
     val id = id ?: return null
+    val ownBackdrop = !backdropImageTags.isNullOrEmpty()
+    val parentBackdrop = !parentBackdropImageTags.isNullOrEmpty()
+    val backdropId = when {
+        ownBackdrop -> id
+        parentBackdrop -> parentBackdropItemId
+        else -> null
+    }
     return MediaItem(
         id = id,
         name = name ?: "Sin título",
@@ -226,5 +280,15 @@ private fun ItemDto.toMedia(): MediaItem? {
         played = userData?.played ?: false,
         collectionType = collectionType,
         hasPrimaryImage = imageTags?.containsKey("Primary") == true,
+        hasBackdropImage = backdropId != null,
+        backdropItemId = backdropId,
+        genres = genres.orEmpty(),
+        runTimeTicks = runTimeTicks,
+        officialRating = officialRating,
+        isFavorite = userData?.isFavorite ?: false,
+        dateCreated = dateCreated,
+        playedPercentage = userData?.playedPercentage,
+        indexNumber = indexNumber,
+        parentIndexNumber = parentIndexNumber,
     )
 }

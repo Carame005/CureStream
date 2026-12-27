@@ -13,6 +13,7 @@ use std::path::Path;
 
 const CLIENT_NAME: &str = "CureStreamDesktop";
 const CLIENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+const ITEM_FIELDS: &str = "Overview,Path,PremiereDate,ProductionYear,PrimaryImageAspectRatio,Genres,RunTimeTicks,OfficialRating,DateCreated,BackdropImageTags,ParentBackdropItemId,ParentBackdropImageTags";
 
 #[derive(Clone)]
 pub struct JellyfinClient {
@@ -166,7 +167,7 @@ impl JellyfinClient {
         parent_id: &str,
     ) -> Result<Vec<MediaItem>, AppError> {
         let url = format!(
-            "{}/Items?userId={user_id}&parentId={parent_id}&fields=Overview,Path,PremiereDate,ProductionYear,PrimaryImageAspectRatio&enableUserData=true&enableImages=true&sortBy=SortName",
+            "{}/Items?userId={user_id}&parentId={parent_id}&fields={ITEM_FIELDS}&enableUserData=true&enableImages=true&sortBy=SortName",
             server.base_url()
         );
         let result: QueryResult = self.get_json(url, device_id, token).await?;
@@ -181,14 +182,14 @@ impl JellyfinClient {
         user_id: &str,
     ) -> Result<Vec<MediaItem>, AppError> {
         let url = format!(
-            "{}/Items/Latest?userId={user_id}&limit=16&includeItemTypes=Series&fields=Overview,PremiereDate,ProductionYear&enableUserData=true&enableImages=true",
+            "{}/Items/Latest?userId={user_id}&limit=24&includeItemTypes=Movie,Series&fields={ITEM_FIELDS}&enableUserData=true&enableImages=true",
             server.base_url()
         );
         let items: Vec<JellyfinItem> = self.get_json(url, device_id, token).await?;
         Ok(items
             .into_iter()
             .filter_map(JellyfinItem::into_media)
-            .filter(|item| item.item_type == "Series")
+            .filter(|item| item.item_type == "Series" || item.item_type == "Movie")
             .collect())
     }
 
@@ -201,7 +202,7 @@ impl JellyfinClient {
         item_id: &str,
     ) -> Result<MediaItem, AppError> {
         let url = format!(
-            "{}/Items/{item_id}?userId={user_id}",
+            "{}/Users/{user_id}/Items/{item_id}?fields={ITEM_FIELDS}",
             server.base_url()
         );
         let item: JellyfinItem = self.get_json(url, device_id, token).await?;
@@ -218,7 +219,7 @@ impl JellyfinClient {
         series_id: &str,
     ) -> Result<Vec<MediaItem>, AppError> {
         let url = format!(
-            "{}/Shows/{series_id}/Seasons?userId={user_id}&enableUserData=true&enableImages=true",
+            "{}/Shows/{series_id}/Seasons?userId={user_id}&fields={ITEM_FIELDS}&enableUserData=true&enableImages=true",
             server.base_url()
         );
         let result: QueryResult = self.get_json(url, device_id, token).await?;
@@ -235,7 +236,7 @@ impl JellyfinClient {
         season_id: &str,
     ) -> Result<Vec<MediaItem>, AppError> {
         let url = format!(
-            "{}/Shows/{series_id}/Episodes?userId={user_id}&seasonId={season_id}&fields=Overview&enableUserData=true&enableImages=true",
+            "{}/Shows/{series_id}/Episodes?userId={user_id}&seasonId={season_id}&fields={ITEM_FIELDS}&enableUserData=true&enableImages=true",
             server.base_url()
         );
         let result: QueryResult = self.get_json(url, device_id, token).await?;
@@ -456,7 +457,7 @@ impl JellyfinClient {
         user_id: &str,
     ) -> Result<Vec<MediaItem>, AppError> {
         let url = format!(
-            "{}/Items?userId={user_id}&recursive=true&includeItemTypes=BoxSet&fields=Overview,Path,PremiereDate&enableImages=true&sortBy=SortName",
+            "{}/Items?userId={user_id}&recursive=true&includeItemTypes=BoxSet&fields={ITEM_FIELDS}&enableUserData=true&enableImages=true&sortBy=SortName",
             server.base_url()
         );
         let result: QueryResult = self.get_json(url, device_id, token).await?;
@@ -764,6 +765,95 @@ impl JellyfinClient {
             "{}/Items/{item_id}/Images/Primary?maxWidth=480&quality=90",
             server.base_url()
         )
+    }
+
+    pub fn backdrop_url(server: &ServerConfig, item_id: &str) -> String {
+        format!(
+            "{}/Items/{item_id}/Images/Backdrop/0?maxWidth=1280&quality=85",
+            server.base_url()
+        )
+    }
+
+    pub async fn resume(
+        &self,
+        server: &ServerConfig,
+        device_id: &str,
+        token: &str,
+        user_id: &str,
+    ) -> Result<Vec<MediaItem>, AppError> {
+        let url = format!(
+            "{}/Users/{user_id}/Items/Resume?limit=16&mediaTypes=Video&fields={ITEM_FIELDS}&enableUserData=true&enableImages=true",
+            server.base_url()
+        );
+        let result: QueryResult = self.get_json(url, device_id, token).await?;
+        Ok(map_items(result.items))
+    }
+
+    pub async fn search(
+        &self,
+        server: &ServerConfig,
+        device_id: &str,
+        token: &str,
+        user_id: &str,
+        term: &str,
+    ) -> Result<Vec<MediaItem>, AppError> {
+        let encoded = urlencoding_lite(term);
+        let url = format!(
+            "{}/Items?userId={user_id}&searchTerm={encoded}&recursive=true&includeItemTypes=Movie,Series,BoxSet&limit=40&fields={ITEM_FIELDS}&enableUserData=true&enableImages=true",
+            server.base_url()
+        );
+        let result: QueryResult = self.get_json(url, device_id, token).await?;
+        Ok(map_items(result.items))
+    }
+
+    pub async fn favorites(
+        &self,
+        server: &ServerConfig,
+        device_id: &str,
+        token: &str,
+        user_id: &str,
+    ) -> Result<Vec<MediaItem>, AppError> {
+        let url = format!(
+            "{}/Items?userId={user_id}&recursive=true&filters=IsFavorite&includeItemTypes=Movie,Series,BoxSet&fields={ITEM_FIELDS}&enableUserData=true&enableImages=true&sortBy=SortName",
+            server.base_url()
+        );
+        let result: QueryResult = self.get_json(url, device_id, token).await?;
+        Ok(map_items(result.items))
+    }
+
+    pub async fn history(
+        &self,
+        server: &ServerConfig,
+        device_id: &str,
+        token: &str,
+        user_id: &str,
+    ) -> Result<Vec<MediaItem>, AppError> {
+        let url = format!(
+            "{}/Items?userId={user_id}&recursive=true&filters=IsPlayed&includeItemTypes=Movie,Episode&sortBy=DatePlayed&sortOrder=Descending&limit=60&fields={ITEM_FIELDS}&enableUserData=true&enableImages=true",
+            server.base_url()
+        );
+        let result: QueryResult = self.get_json(url, device_id, token).await?;
+        Ok(map_items(result.items))
+    }
+
+    pub async fn set_favorite(
+        &self,
+        server: &ServerConfig,
+        device_id: &str,
+        token: &str,
+        user_id: &str,
+        item_id: &str,
+        favorite: bool,
+    ) -> Result<(), AppError> {
+        let url = format!(
+            "{}/Users/{user_id}/FavoriteItems/{item_id}",
+            server.base_url()
+        );
+        if favorite {
+            self.post_empty(url, device_id, token).await
+        } else {
+            self.delete_empty(url, device_id, token).await
+        }
     }
 
     pub fn stream_url(

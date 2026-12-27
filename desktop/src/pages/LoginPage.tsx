@@ -29,7 +29,7 @@ export function LoginPage() {
 
   return (
     <section className="panel stack">
-      <h1 className="page-title">Entrar</h1>
+      <h1 className="section-title">Entrar</h1>
       <p className="lede">Usa el usuario de Jellyfin. La contraseña no se guarda.</p>
       <form className="stack" onSubmit={onSubmit}>
         <label>

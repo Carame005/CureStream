@@ -35,7 +35,6 @@ export function DiagnosticsPage() {
 
   return (
     <section className="stack">
-      <h1 className="page-title">Diagnóstico</h1>
       <p className="lede">Estado del servidor y últimos eventos, sin secretos.</p>
       <div className={health?.reachable ? "status" : "status error"}>
         {health?.message ?? "Todavía no hay comprobación"}

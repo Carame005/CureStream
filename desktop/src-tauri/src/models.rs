@@ -51,6 +51,14 @@ pub struct MediaItem {
     pub collection_type: Option<String>,
     pub child_count: Option<i32>,
     pub has_primary_image: bool,
+    pub has_backdrop_image: bool,
+    pub backdrop_item_id: Option<String>,
+    pub genres: Vec<String>,
+    pub run_time_ticks: Option<i64>,
+    pub official_rating: Option<String>,
+    pub is_favorite: bool,
+    pub date_created: Option<String>,
+    pub played_percentage: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -121,8 +129,14 @@ pub struct JellyfinItem {
     pub collection_type: Option<String>,
     pub child_count: Option<i32>,
     pub image_tags: Option<Value>,
+    pub backdrop_image_tags: Option<Vec<String>>,
+    pub parent_backdrop_item_id: Option<String>,
+    pub parent_backdrop_image_tags: Option<Vec<String>>,
     pub user_data: Option<UserData>,
     pub run_time_ticks: Option<i64>,
+    pub genres: Option<Vec<String>>,
+    pub official_rating: Option<String>,
+    pub date_created: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -130,6 +144,8 @@ pub struct JellyfinItem {
 pub struct UserData {
     pub playback_position_ticks: Option<i64>,
     pub played: Option<bool>,
+    pub is_favorite: Option<bool>,
+    pub played_percentage: Option<f64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -157,6 +173,23 @@ impl JellyfinItem {
             .as_ref()
             .and_then(|tags| tags.get("Primary"))
             .is_some();
+        let own_backdrop = self
+            .backdrop_image_tags
+            .as_ref()
+            .map(|tags| !tags.is_empty())
+            .unwrap_or(false);
+        let parent_backdrop = self
+            .parent_backdrop_image_tags
+            .as_ref()
+            .map(|tags| !tags.is_empty())
+            .unwrap_or(false);
+        let backdrop_item_id = if own_backdrop {
+            Some(id.clone())
+        } else if parent_backdrop {
+            self.parent_backdrop_item_id.clone()
+        } else {
+            None
+        };
         Some(MediaItem {
             id,
             name: self.name.unwrap_or_else(|| "Sin título".into()),
@@ -183,6 +216,18 @@ impl JellyfinItem {
             collection_type: self.collection_type,
             child_count: self.child_count,
             has_primary_image,
+            has_backdrop_image: backdrop_item_id.is_some(),
+            backdrop_item_id,
+            genres: self.genres.unwrap_or_default(),
+            run_time_ticks: self.run_time_ticks,
+            official_rating: self.official_rating,
+            is_favorite: self
+                .user_data
+                .as_ref()
+                .and_then(|data| data.is_favorite)
+                .unwrap_or(false),
+            date_created: self.date_created,
+            played_percentage: self.user_data.as_ref().and_then(|data| data.played_percentage),
         })
     }
 }

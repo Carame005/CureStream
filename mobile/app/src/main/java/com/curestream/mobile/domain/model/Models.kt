@@ -30,6 +30,16 @@ data class MediaItem(
     val played: Boolean,
     val collectionType: String? = null,
     val hasPrimaryImage: Boolean,
+    val hasBackdropImage: Boolean = false,
+    val backdropItemId: String? = null,
+    val genres: List<String> = emptyList(),
+    val runTimeTicks: Long? = null,
+    val officialRating: String? = null,
+    val isFavorite: Boolean = false,
+    val dateCreated: String? = null,
+    val playedPercentage: Double? = null,
+    val indexNumber: Int? = null,
+    val parentIndexNumber: Int? = null,
 )
 
 data class PlaybackSession(
@@ -45,3 +55,9 @@ data class HealthStatus(
     val message: String,
     val version: String? = null,
 )
+
+enum class ThemePreference {
+    Light,
+    Dark,
+    System,
+}

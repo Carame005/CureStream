@@ -1,21 +1,44 @@
-import { useEffect, type ReactNode } from "react";
-import { Navigate, NavLink, Route, Routes, useNavigate } from "react-router-dom";
+import { useEffect, useState, type ReactNode } from "react";
+import { Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "./api";
-import icon from "./assets/iconoApp.png";
+import { AppSidebar } from "./components/AppSidebar";
+import { AppTopBar } from "./components/AppTopBar";
+import { CatalogPage } from "./pages/CatalogPage";
+import { FavoritesPage, HistoryPage, SearchPage } from "./pages/CollectionPages";
 import { DetailPage } from "./pages/DetailPage";
 import { DiagnosticsPage } from "./pages/DiagnosticsPage";
-import { FoldersPage } from "./pages/FoldersPage";
-import { LibraryPage } from "./pages/LibraryPage";
+import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { PlayerPage } from "./pages/PlayerPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { SetupPage } from "./pages/SetupPage";
 import { useAppStore } from "./store";
+import { toggleAppFullscreen } from "./window";
+
+function titleFor(pathname: string): string {
+  if (pathname.startsWith("/peliculas")) return "Películas";
+  if (pathname.startsWith("/series")) return "Series";
+  if (pathname.startsWith("/mi-lista")) return "Mi lista";
+  if (pathname.startsWith("/historial")) return "Historial";
+  if (pathname.startsWith("/buscar")) return "Buscar";
+  if (pathname.startsWith("/diagnostico")) return "Diagnóstico";
+  if (pathname.startsWith("/configuracion") || pathname.startsWith("/setup") || pathname.startsWith("/carpetas")) {
+    return "Configuración";
+  }
+  if (pathname.startsWith("/item/")) return "Detalle";
+  if (pathname.startsWith("/login")) return "Entrar";
+  return "Inicio";
+}
 
 function Shell({ children }: { children: ReactNode }) {
   const session = useAppStore((state) => state.session);
   const health = useAppStore((state) => state.health);
   const setSession = useAppStore((state) => state.setSession);
   const navigate = useNavigate();
+  const location = useLocation();
+  const [collapsed, setCollapsed] = useState(false);
+  const [query, setQuery] = useState("");
+  const playerMode = location.pathname.startsWith("/play/");
 
   async function onLogout() {
     await api.logout();
@@ -23,34 +46,39 @@ function Shell({ children }: { children: ReactNode }) {
     navigate("/login");
   }
 
+  if (playerMode) {
+    return <main className="content player-content">{children}</main>;
+  }
+
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <img src={icon} alt="CureStream" />
-          <div>
-            <strong>CureStream</strong>
-            <span>{session?.username ?? "Sin sesión"}</span>
-          </div>
-        </div>
-        <nav className="nav">
-          <NavLink to="/" end>Biblioteca</NavLink>
-          <NavLink to="/diagnostico">Diagnóstico</NavLink>
-          <NavLink to="/setup">Servidor</NavLink>
-          <NavLink to="/carpetas">Carpetas</NavLink>
-        </nav>
+    <div className={`app-shell${collapsed ? " collapsed" : ""}`}>
+      <AppSidebar
+        username={session?.username}
+        collapsed={collapsed}
+        onToggle={() => setCollapsed((value) => !value)}
+        onLogout={() => void onLogout()}
+        showSessionActions={Boolean(session)}
+      />
+      <main className="content">
+        <AppTopBar
+          title={titleFor(location.pathname)}
+          query={query}
+          onQuery={setQuery}
+          onSearch={() => navigate(`/buscar?q=${encodeURIComponent(query.trim())}`)}
+          showTools={Boolean(session)}
+        />
         {health && !health.reachable && (
-          <div className="status error">Sin conexión con Jellyfin</div>
+          <div className="status error" style={{ marginBottom: 16 }}>Sin conexión con Jellyfin</div>
         )}
-        {session && (
-          <button className="ghost" type="button" onClick={() => void onLogout()}>
-            Cerrar sesión
-          </button>
-        )}
-      </aside>
-      <main className="content">{children}</main>
+        {children}
+      </main>
     </div>
   );
+}
+
+function SearchRoute() {
+  const [params] = useSearchParams();
+  return <SearchPage term={params.get("q") ?? ""} />;
 }
 
 export default function App() {
@@ -81,15 +109,22 @@ export default function App() {
     void boot();
   }, [setHealth, setReady, setServer, setSession]);
 
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "F11") {
+        event.preventDefault();
+        void toggleAppFullscreen();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   if (!ready) return <div className="status">Cargando CureStream...</div>;
 
   return (
     <Routes>
       <Route path="/setup" element={<Shell><SetupPage /></Shell>} />
-      <Route
-        path="/carpetas"
-        element={session ? <Shell><FoldersPage /></Shell> : <Navigate to="/login" replace />}
-      />
       <Route
         path="/login"
         element={server ? <Shell><LoginPage /></Shell> : <Navigate to="/setup" replace />}
@@ -99,21 +134,19 @@ export default function App() {
         element={
           !server ? <Navigate to="/setup" replace /> :
           !session ? <Navigate to="/login" replace /> :
-          <Shell><LibraryPage /></Shell>
+          <Shell><HomePage /></Shell>
         }
       />
-      <Route
-        path="/item/:itemId"
-        element={session ? <Shell><DetailPage /></Shell> : <Navigate to="/login" replace />}
-      />
-      <Route
-        path="/play/:itemId"
-        element={session ? <Shell><PlayerPage /></Shell> : <Navigate to="/login" replace />}
-      />
-      <Route
-        path="/diagnostico"
-        element={session ? <Shell><DiagnosticsPage /></Shell> : <Navigate to="/login" replace />}
-      />
+      <Route path="/peliculas" element={session ? <Shell><CatalogPage kind="movies" /></Shell> : <Navigate to="/login" replace />} />
+      <Route path="/series" element={session ? <Shell><CatalogPage kind="series" /></Shell> : <Navigate to="/login" replace />} />
+      <Route path="/mi-lista" element={session ? <Shell><FavoritesPage /></Shell> : <Navigate to="/login" replace />} />
+      <Route path="/historial" element={session ? <Shell><HistoryPage /></Shell> : <Navigate to="/login" replace />} />
+      <Route path="/buscar" element={session ? <Shell><SearchRoute /></Shell> : <Navigate to="/login" replace />} />
+      <Route path="/configuracion" element={session ? <Shell><SettingsPage /></Shell> : <Navigate to="/login" replace />} />
+      <Route path="/carpetas" element={session ? <Navigate to="/configuracion" replace /> : <Navigate to="/login" replace />} />
+      <Route path="/item/:itemId" element={session ? <Shell><DetailPage /></Shell> : <Navigate to="/login" replace />} />
+      <Route path="/play/:itemId" element={session ? <Shell><PlayerPage /></Shell> : <Navigate to="/login" replace />} />
+      <Route path="/diagnostico" element={session ? <Shell><DiagnosticsPage /></Shell> : <Navigate to="/login" replace />} />
     </Routes>
   );
 }

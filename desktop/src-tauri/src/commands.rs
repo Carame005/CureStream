@@ -230,6 +230,75 @@ pub async fn get_latest(state: State<'_, AppState>) -> Result<Vec<MediaItem>, Ap
 }
 
 #[tauri::command]
+pub async fn get_resume(state: State<'_, AppState>) -> Result<Vec<MediaItem>, AppError> {
+    let (session, token) = require_session(&state)?;
+    state
+        .client
+        .resume(&session.server, &session.device_id, &token, &session.user_id)
+        .await
+}
+
+#[tauri::command]
+pub async fn search_items(
+    state: State<'_, AppState>,
+    term: String,
+) -> Result<Vec<MediaItem>, AppError> {
+    let trimmed = term.trim();
+    if trimmed.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (session, token) = require_session(&state)?;
+    state
+        .client
+        .search(
+            &session.server,
+            &session.device_id,
+            &token,
+            &session.user_id,
+            trimmed,
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn get_favorites(state: State<'_, AppState>) -> Result<Vec<MediaItem>, AppError> {
+    let (session, token) = require_session(&state)?;
+    state
+        .client
+        .favorites(&session.server, &session.device_id, &token, &session.user_id)
+        .await
+}
+
+#[tauri::command]
+pub async fn get_history(state: State<'_, AppState>) -> Result<Vec<MediaItem>, AppError> {
+    let (session, token) = require_session(&state)?;
+    state
+        .client
+        .history(&session.server, &session.device_id, &token, &session.user_id)
+        .await
+}
+
+#[tauri::command]
+pub async fn set_favorite(
+    state: State<'_, AppState>,
+    item_id: String,
+    favorite: bool,
+) -> Result<(), AppError> {
+    let (session, token) = require_session(&state)?;
+    state
+        .client
+        .set_favorite(
+            &session.server,
+            &session.device_id,
+            &token,
+            &session.user_id,
+            &item_id,
+            favorite,
+        )
+        .await
+}
+
+#[tauri::command]
 pub async fn get_item(state: State<'_, AppState>, item_id: String) -> Result<MediaItem, AppError> {
     let (session, token) = require_session(&state)?;
     state

@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../api";
+import { PlayerControls } from "../components/PlayerControls";
+import { ErrorState, LoadingState } from "../components/States";
 import type { MediaItem, PlaybackSession } from "../types";
+import { isAppFullscreen, onWindowResized, setAppFullscreen } from "../window";
 
 function ticksFromSeconds(seconds: number): number {
   return Math.round(seconds * 10_000_000);
@@ -11,10 +14,20 @@ export function PlayerPage() {
   const { itemId = "" } = useParams();
   const navigate = useNavigate();
   const videoRef = useRef<HTMLVideoElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const idleTimer = useRef<number | null>(null);
   const [item, setItem] = useState<MediaItem | null>(null);
   const [playback, setPlayback] = useState<PlaybackSession | null>(null);
   const [episodes, setEpisodes] = useState<MediaItem[]>([]);
   const [error, setError] = useState("");
+  const [paused, setPaused] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, setVolume] = useState(1);
+  const [idle, setIdle] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const fullscreenRef = useRef(false);
+  fullscreenRef.current = fullscreen;
 
   useEffect(() => {
     let cancelled = false;
@@ -46,9 +59,22 @@ export function PlayerPage() {
     const start = playback.startPositionTicks / 10_000_000;
     const onLoaded = () => {
       if (start > 0 && start < video.duration) video.currentTime = start;
+      setDuration(video.duration || 0);
+    };
+    const onTime = () => {
+      setCurrentTime(video.currentTime);
+      setPaused(video.paused);
     };
     video.addEventListener("loadedmetadata", onLoaded);
-    return () => video.removeEventListener("loadedmetadata", onLoaded);
+    video.addEventListener("timeupdate", onTime);
+    video.addEventListener("play", onTime);
+    video.addEventListener("pause", onTime);
+    return () => {
+      video.removeEventListener("loadedmetadata", onLoaded);
+      video.removeEventListener("timeupdate", onTime);
+      video.removeEventListener("play", onTime);
+      video.removeEventListener("pause", onTime);
+    };
   }, [playback]);
 
   useEffect(() => {
@@ -65,6 +91,90 @@ export function PlayerPage() {
       );
     }, 10000);
     return () => window.clearInterval(timer);
+  }, [playback]);
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+
+    async function syncFullscreen() {
+      const native = await isAppFullscreen();
+      if (disposed) return;
+      setFullscreen(native || Boolean(document.fullscreenElement));
+    }
+
+    function onDocumentFullscreenChange() {
+      void (async () => {
+        const active = Boolean(document.fullscreenElement);
+        await setAppFullscreen(active);
+        await syncFullscreen();
+      })();
+    }
+
+    document.addEventListener("fullscreenchange", onDocumentFullscreenChange);
+    void (async () => {
+      unlisten = await onWindowResized(() => void syncFullscreen());
+      await syncFullscreen();
+    })();
+
+    return () => {
+      disposed = true;
+      document.removeEventListener("fullscreenchange", onDocumentFullscreenChange);
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      void (async () => {
+        await setAppFullscreen(false);
+        if (document.fullscreenElement) await document.exitFullscreen().catch(() => undefined);
+        setFullscreen(false);
+      })();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [fullscreen]);
+
+  useEffect(() => {
+    return () => {
+      if (!fullscreenRef.current) return;
+      void setAppFullscreen(false);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    };
+  }, []);
+
+  function bumpIdle() {
+    setIdle(false);
+    if (idleTimer.current) window.clearTimeout(idleTimer.current);
+    idleTimer.current = window.setTimeout(() => setIdle(true), 2500);
+  }
+
+  async function toggleFullscreen() {
+    bumpIdle();
+    const next = !fullscreen;
+    setFullscreen(next);
+    const native = await setAppFullscreen(next);
+    if (native) return;
+    const stage = stageRef.current;
+    if (next) {
+      if (!stage) {
+        setFullscreen(false);
+        return;
+      }
+      await stage.requestFullscreen().catch(() => setFullscreen(false));
+    } else if (document.fullscreenElement) {
+      await document.exitFullscreen().catch(() => undefined);
+    }
+  }
+
+  useEffect(() => {
+    bumpIdle();
+    return () => {
+      if (idleTimer.current) window.clearTimeout(idleTimer.current);
+    };
   }, [playback]);
 
   async function stopAndLeave() {
@@ -103,40 +213,48 @@ export function PlayerPage() {
     navigate(`/play/${next.id}`);
   }
 
-  if (error) return <div className="status error">{error}</div>;
-  if (!playback) return <div className="status">Preparando reproducción...</div>;
+  if (error) return <ErrorState message={error} />;
+  if (!playback) return <LoadingState label="Preparando reproducción..." />;
+
+  const index = item ? episodes.findIndex((episode) => episode.id === item.id) : -1;
 
   return (
     <section className="player-wrap">
-      <h1 className="page-title">{item?.name ?? "Reproducción"}</h1>
-      <video ref={videoRef} src={playback.streamUrl} controls autoPlay />
-      <div className="controls">
-        <button className="primary" type="button" onClick={() => videoRef.current?.paused ? void videoRef.current?.play() : videoRef.current?.pause()}>
-          Reproducir / pausa
-        </button>
-        <button className="ghost" type="button" onClick={() => seekBy(-10)}>Atrás 10s</button>
-        <button className="ghost" type="button" onClick={() => seekBy(10)}>Adelante 10s</button>
-        <button className="ghost" type="button" onClick={() => void playSibling(-1)}>Anterior</button>
-        <button className="ghost" type="button" onClick={() => void playSibling(1)}>Siguiente</button>
-        <label>
-          Volumen
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.05"
-            defaultValue="1"
-            onChange={(event) => {
-              if (videoRef.current) videoRef.current.volume = Number(event.target.value);
-            }}
-          />
-        </label>
-        <button className="ghost" type="button" onClick={() => void videoRef.current?.requestFullscreen()}>
-          Pantalla completa
-        </button>
-        <button className="ghost" type="button" onClick={() => void stopAndLeave()}>
-          Cerrar
-        </button>
+      <div
+        ref={stageRef}
+        className={`player-stage${idle && !paused ? " idle" : ""}`}
+        onMouseMove={bumpIdle}
+        onFocus={bumpIdle}
+      >
+        <video ref={videoRef} src={playback.streamUrl} autoPlay />
+        <PlayerControls
+          title={item?.name ?? "Reproducción"}
+          fullscreen={fullscreen}
+          paused={paused}
+          currentTime={currentTime}
+          duration={duration}
+          volume={volume}
+          onToggle={() => {
+            const video = videoRef.current;
+            if (!video) return;
+            if (video.paused) void video.play();
+            else video.pause();
+          }}
+          onSeek={(value) => {
+            if (videoRef.current) videoRef.current.currentTime = value;
+          }}
+          onSeekBy={seekBy}
+          onVolume={(value) => {
+            setVolume(value);
+            if (videoRef.current) videoRef.current.volume = value;
+          }}
+          onFullscreen={() => void toggleFullscreen()}
+          onClose={() => void stopAndLeave()}
+          onPrev={() => void playSibling(-1)}
+          onNext={() => void playSibling(1)}
+          canPrev={index > 0}
+          canNext={index >= 0 && index < episodes.length - 1}
+        />
       </div>
     </section>
   );

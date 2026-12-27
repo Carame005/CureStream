@@ -5,11 +5,15 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import okhttp3.ResponseBody
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
 import retrofit2.http.Url
+
+const val ITEM_FIELDS =
+    "Overview,Path,PremiereDate,ProductionYear,Genres,RunTimeTicks,OfficialRating,DateCreated,BackdropImageTags,ParentBackdropItemId,ParentBackdropImageTags"
 
 interface JellyfinApi {
     @GET("System/Info/Public")
@@ -28,7 +32,7 @@ interface JellyfinApi {
     suspend fun items(
         @Query("userId") userId: String,
         @Query("parentId") parentId: String,
-        @Query("fields") fields: String = "Overview,Path,PremiereDate,ProductionYear",
+        @Query("fields") fields: String = ITEM_FIELDS,
         @Query("enableUserData") enableUserData: Boolean = true,
         @Query("enableImages") enableImages: Boolean = true,
         @Query("sortBy") sortBy: String = "SortName",
@@ -39,7 +43,8 @@ interface JellyfinApi {
         @Query("userId") userId: String,
         @Query("recursive") recursive: Boolean = true,
         @Query("includeItemTypes") includeItemTypes: String = "BoxSet",
-        @Query("fields") fields: String = "Overview,Path,PremiereDate",
+        @Query("fields") fields: String = ITEM_FIELDS,
+        @Query("enableUserData") enableUserData: Boolean = true,
         @Query("enableImages") enableImages: Boolean = true,
         @Query("sortBy") sortBy: String = "SortName",
     ): QueryResultDto
@@ -47,23 +52,85 @@ interface JellyfinApi {
     @GET("Items/Latest")
     suspend fun latest(
         @Query("userId") userId: String,
-        @Query("limit") limit: Int = 16,
-        @Query("includeItemTypes") includeItemTypes: String = "Series",
-        @Query("fields") fields: String = "Overview",
+        @Query("limit") limit: Int = 24,
+        @Query("includeItemTypes") includeItemTypes: String = "Movie,Series",
+        @Query("fields") fields: String = ITEM_FIELDS,
         @Query("enableUserData") enableUserData: Boolean = true,
         @Query("enableImages") enableImages: Boolean = true,
     ): List<ItemDto>
 
-    @GET("Items/{itemId}")
-    suspend fun item(
-        @Path("itemId") itemId: String,
+    @GET("Users/{userId}/Items/Resume")
+    suspend fun resume(
+        @Path("userId") userId: String,
+        @Query("limit") limit: Int = 16,
+        @Query("mediaTypes") mediaTypes: String = "Video",
+        @Query("fields") fields: String = ITEM_FIELDS,
+        @Query("enableUserData") enableUserData: Boolean = true,
+        @Query("enableImages") enableImages: Boolean = true,
+    ): QueryResultDto
+
+    @GET("Items")
+    suspend fun search(
         @Query("userId") userId: String,
+        @Query("searchTerm") searchTerm: String,
+        @Query("recursive") recursive: Boolean = true,
+        @Query("includeItemTypes") includeItemTypes: String = "Movie,Series,BoxSet",
+        @Query("limit") limit: Int = 40,
+        @Query("fields") fields: String = ITEM_FIELDS,
+        @Query("enableUserData") enableUserData: Boolean = true,
+        @Query("enableImages") enableImages: Boolean = true,
+    ): QueryResultDto
+
+    @GET("Items")
+    suspend fun favorites(
+        @Query("userId") userId: String,
+        @Query("recursive") recursive: Boolean = true,
+        @Query("filters") filters: String = "IsFavorite",
+        @Query("includeItemTypes") includeItemTypes: String = "Movie,Series,BoxSet",
+        @Query("fields") fields: String = ITEM_FIELDS,
+        @Query("enableUserData") enableUserData: Boolean = true,
+        @Query("enableImages") enableImages: Boolean = true,
+        @Query("sortBy") sortBy: String = "SortName",
+    ): QueryResultDto
+
+    @GET("Items")
+    suspend fun history(
+        @Query("userId") userId: String,
+        @Query("recursive") recursive: Boolean = true,
+        @Query("filters") filters: String = "IsPlayed",
+        @Query("includeItemTypes") includeItemTypes: String = "Movie,Episode",
+        @Query("sortBy") sortBy: String = "DatePlayed",
+        @Query("sortOrder") sortOrder: String = "Descending",
+        @Query("limit") limit: Int = 60,
+        @Query("fields") fields: String = ITEM_FIELDS,
+        @Query("enableUserData") enableUserData: Boolean = true,
+        @Query("enableImages") enableImages: Boolean = true,
+    ): QueryResultDto
+
+    @GET("Users/{userId}/Items/{itemId}")
+    suspend fun item(
+        @Path("userId") userId: String,
+        @Path("itemId") itemId: String,
+        @Query("fields") fields: String = ITEM_FIELDS,
     ): ItemDto
+
+    @POST("Users/{userId}/FavoriteItems/{itemId}")
+    suspend fun addFavorite(
+        @Path("userId") userId: String,
+        @Path("itemId") itemId: String,
+    )
+
+    @DELETE("Users/{userId}/FavoriteItems/{itemId}")
+    suspend fun removeFavorite(
+        @Path("userId") userId: String,
+        @Path("itemId") itemId: String,
+    )
 
     @GET("Shows/{seriesId}/Seasons")
     suspend fun seasons(
         @Path("seriesId") seriesId: String,
         @Query("userId") userId: String,
+        @Query("fields") fields: String = ITEM_FIELDS,
         @Query("enableUserData") enableUserData: Boolean = true,
         @Query("enableImages") enableImages: Boolean = true,
     ): QueryResultDto
@@ -73,7 +140,7 @@ interface JellyfinApi {
         @Path("seriesId") seriesId: String,
         @Query("userId") userId: String,
         @Query("seasonId") seasonId: String,
-        @Query("fields") fields: String = "Overview",
+        @Query("fields") fields: String = ITEM_FIELDS,
         @Query("enableUserData") enableUserData: Boolean = true,
         @Query("enableImages") enableImages: Boolean = true,
     ): QueryResultDto
@@ -136,13 +203,24 @@ data class ItemDto(
     @SerialName("SeriesId") val seriesId: String? = null,
     @SerialName("SeasonId") val seasonId: String? = null,
     @SerialName("ImageTags") val imageTags: JsonObject? = null,
+    @SerialName("BackdropImageTags") val backdropImageTags: List<String>? = null,
+    @SerialName("ParentBackdropItemId") val parentBackdropItemId: String? = null,
+    @SerialName("ParentBackdropImageTags") val parentBackdropImageTags: List<String>? = null,
     @SerialName("UserData") val userData: UserDataDto? = null,
+    @SerialName("Genres") val genres: List<String>? = null,
+    @SerialName("RunTimeTicks") val runTimeTicks: Long? = null,
+    @SerialName("OfficialRating") val officialRating: String? = null,
+    @SerialName("DateCreated") val dateCreated: String? = null,
+    @SerialName("IndexNumber") val indexNumber: Int? = null,
+    @SerialName("ParentIndexNumber") val parentIndexNumber: Int? = null,
 )
 
 @Serializable
 data class UserDataDto(
     @SerialName("PlaybackPositionTicks") val playbackPositionTicks: Long? = null,
     @SerialName("Played") val played: Boolean? = null,
+    @SerialName("IsFavorite") val isFavorite: Boolean? = null,
+    @SerialName("PlayedPercentage") val playedPercentage: Double? = null,
 )
 
 @Serializable

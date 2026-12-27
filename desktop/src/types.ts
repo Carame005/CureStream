@@ -34,6 +34,14 @@ export type MediaItem = {
   collectionType?: string | null;
   childCount?: number | null;
   hasPrimaryImage: boolean;
+  hasBackdropImage: boolean;
+  backdropItemId?: string | null;
+  genres: string[];
+  runTimeTicks?: number | null;
+  officialRating?: string | null;
+  isFavorite: boolean;
+  dateCreated?: string | null;
+  playedPercentage?: number | null;
 };
 
 export type PlaybackSession = {
@@ -59,3 +67,5 @@ export type LogRecord = {
   message?: string;
   result?: string;
 };
+
+export type ThemePreference = "light" | "dark" | "system";

@@ -13,6 +13,10 @@ export function imageUrl(itemId: string): string {
   return `http://curestream.localhost/image/${itemId}`;
 }
 
+export function backdropUrl(itemId: string): string {
+  return `http://curestream.localhost/backdrop/${itemId}`;
+}
+
 export const api = {
   getSavedServer: () => invoke<ServerConfig | null>("get_saved_server"),
   getSession: () => invoke<SessionInfo | null>("get_session"),
@@ -29,6 +33,12 @@ export const api = {
   getBoxSets: () => invoke<MediaItem[]>("get_boxsets"),
   syncSeriesLayout: () => invoke<void>("sync_series_layout"),
   getLatest: () => invoke<MediaItem[]>("get_latest"),
+  getResume: () => invoke<MediaItem[]>("get_resume"),
+  searchItems: (term: string) => invoke<MediaItem[]>("search_items", { term }),
+  getFavorites: () => invoke<MediaItem[]>("get_favorites"),
+  getHistory: () => invoke<MediaItem[]>("get_history"),
+  setFavorite: (itemId: string, favorite: boolean) =>
+    invoke<void>("set_favorite", { itemId, favorite }),
   getItem: (itemId: string) => invoke<MediaItem>("get_item", { itemId }),
   getSeasons: (seriesId: string) => invoke<MediaItem[]>("get_seasons", { seriesId }),
   getEpisodes: (seriesId: string, seasonId: string) =>

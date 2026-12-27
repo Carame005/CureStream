@@ -1,30 +1,54 @@
 package com.curestream.mobile.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
+import com.curestream.mobile.domain.model.ThemePreference
 
-val Rose = Color(0xFFF4B8C8)
-val RoseDeep = Color(0xFFE58AA4)
-val Sky = Color(0xFFB9DDF2)
-val Cream = Color(0xFFFFF6EA)
-val Lavender = Color(0xFFD9C8F0)
-val Ink = Color(0xFF4A3D55)
-val PlaceholderGray = Color(0xFFBDBDBD)
-val PlaceholderText = Color(0xFF2F2F2F)
+private val LightColors = lightColorScheme(
+    primary = LightPrimary,
+    onPrimary = LightSurface,
+    secondary = LightSecondary,
+    background = LightBackground,
+    surface = LightSurface,
+    surfaceVariant = LightSurfaceSecondary,
+    onBackground = LightTextPrimary,
+    onSurface = LightTextPrimary,
+    onSurfaceVariant = LightTextSecondary,
+    outline = LightBorder,
+    error = Danger,
+)
 
-private val Colors = lightColorScheme(
-    primary = RoseDeep,
-    secondary = Sky,
-    background = Cream,
-    surface = Color(0xFFFFFDFB),
-    onPrimary = Color.White,
-    onBackground = Ink,
-    onSurface = Ink,
+private val DarkColors = darkColorScheme(
+    primary = DarkPrimary,
+    onPrimary = DarkBackground,
+    secondary = DarkSecondary,
+    background = DarkBackground,
+    surface = DarkSurface,
+    surfaceVariant = DarkSurfaceSecondary,
+    onBackground = DarkTextPrimary,
+    onSurface = DarkTextPrimary,
+    onSurfaceVariant = DarkTextSecondary,
+    outline = DarkBorder,
+    error = DarkAccent,
 )
 
 @Composable
-fun CureStreamTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = Colors, content = content)
+fun CureStreamTheme(
+    preference: ThemePreference = ThemePreference.System,
+    content: @Composable () -> Unit,
+) {
+    val dark = when (preference) {
+        ThemePreference.Light -> false
+        ThemePreference.Dark -> true
+        ThemePreference.System -> isSystemInDarkTheme()
+    }
+    MaterialTheme(
+        colorScheme = if (dark) DarkColors else LightColors,
+        typography = CureStreamTypography,
+        shapes = CureStreamShapes,
+        content = content,
+    )
 }

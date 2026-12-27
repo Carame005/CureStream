@@ -5,6 +5,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
 import com.curestream.mobile.domain.model.ServerConfig
 import com.curestream.mobile.domain.model.Session
+import com.curestream.mobile.domain.model.ThemePreference
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
 import javax.inject.Inject
@@ -65,5 +66,22 @@ class SecureStore @Inject constructor(
             .remove("username")
             .remove("token")
             .apply()
+    }
+
+    fun themePreference(): ThemePreference {
+        return when (prefs.getString("theme", "system")) {
+            "light" -> ThemePreference.Light
+            "dark" -> ThemePreference.Dark
+            else -> ThemePreference.System
+        }
+    }
+
+    fun saveThemePreference(preference: ThemePreference) {
+        val value = when (preference) {
+            ThemePreference.Light -> "light"
+            ThemePreference.Dark -> "dark"
+            ThemePreference.System -> "system"
+        }
+        prefs.edit().putString("theme", value).apply()
     }
 }

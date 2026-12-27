@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api, errorMessage } from "../api";
 import { useAppStore } from "../store";
 
-export function SetupPage() {
+export function SetupPage({ embedded = false }: { embedded?: boolean }) {
   const navigate = useNavigate();
   const setServer = useAppStore((state) => state.setServer);
   const [host, setHost] = useState("192.168.68.66");
@@ -27,7 +27,7 @@ export function SetupPage() {
       const info = await api.saveServer(host, portNumber);
       setServer({ host, port: portNumber });
       setMessage(`Conectado a ${info.serverName ?? "Jellyfin"} ${info.version ?? ""}`.trim());
-      navigate("/login");
+      if (!embedded) navigate("/login");
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -37,7 +37,7 @@ export function SetupPage() {
 
   return (
     <section className="panel stack">
-      <h1 className="page-title">Servidor</h1>
+      <h1 className={embedded ? "section-title" : "page-title"}>Servidor</h1>
       <p className="lede">Indica la IP y el puerto de Jellyfin en tu red local.</p>
       <form className="stack" onSubmit={onSubmit}>
         <label>
