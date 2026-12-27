@@ -16,6 +16,7 @@ infra/jellyfin/media/**
 desktop/node_modules/
 desktop/dist/
 desktop/src-tauri/target/
+desktop/release/
 
 # Android
 mobile/.gradle/
