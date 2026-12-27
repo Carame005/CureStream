@@ -1,0 +1,29 @@
+# Conocimiento persistente local del agente
+.cursor/knowledge/
+
+# Despliegue local de Jellyfin
+infra/jellyfin/.env
+infra/jellyfin/.local-credentials
+infra/jellyfin/.saga-collections.json
+infra/jellyfin/config/
+infra/jellyfin/cache/
+infra/jellyfin/logs/
+infra/jellyfin/media/**
+!infra/jellyfin/media/**/
+!infra/jellyfin/media/**/.gitkeep
+
+# Escritorio
+desktop/node_modules/
+desktop/dist/
+desktop/src-tauri/target/
+
+# Android
+mobile/.gradle/
+mobile/build/
+mobile/app/build/
+mobile/local.properties
+mobile/*.jks
+mobile/*.keystore
+mobile/captures/
+mobile/.idea/
+mobile/app/release/

@@ -1,0 +1,19 @@
+---
+description: Consultar solo el conocimiento pertinente antes de modificar el proyecto
+alwaysApply: true
+---
+
+# Consulta de conocimiento
+
+Antes de modificar código, configuración, planes o arquitectura, lee únicamente los documentos de `.cursor/knowledge/` que correspondan a la tarea. No cargues todos los archivos de conocimiento en cada tarea.
+
+- Visión, objetivos o alcance: `project.md`
+- Estructura, componentes o comunicación: `architecture.md`
+- Tecnologías, librerías o versiones: `dependencies.md`
+- Elección de stack o revisión de una decisión: `decisions.md`
+- Historial: `changelog.md`
+- Requisitos detallados: el plan correspondiente en `docs/planes/`
+
+Si un dato no está documentado, indícalo. No inventes información.
+
+Si `.cursor/knowledge/` no existe o está incompleto, analiza el workspace y `docs/planes/` y dilo.

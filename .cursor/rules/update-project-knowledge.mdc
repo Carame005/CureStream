@@ -1,0 +1,20 @@
+---
+description: Mantener el conocimiento del proyecto al día tras cambios importantes
+alwaysApply: true
+---
+
+# Actualizar conocimiento
+
+Tras un cambio arquitectónico o técnico importante, actualiza solo los archivos afectados en `.cursor/knowledge/`:
+
+- Alcance o funcionalidades: `project.md`
+- Estructura o relaciones entre sistemas: `architecture.md`
+- Dependencias: `dependencies.md`
+- Decisiones nuevas o revertidas: `decisions.md`
+- Cualquier cambio relevante: `changelog.md`
+
+No dupliques el mismo detalle en varios archivos. Remite al documento canónico.
+
+Los requisitos extensos permanecen en `docs/planes/`. El conocimiento resume el estado del proyecto.
+
+No actualices el conocimiento por cambios triviales de formato o comentarios.
