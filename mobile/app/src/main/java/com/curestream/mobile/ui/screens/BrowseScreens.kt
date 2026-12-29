@@ -38,6 +38,7 @@ import com.curestream.mobile.ui.playable
 @Composable
 fun HomeScreen(onOpen: (String) -> Unit, onPlay: (String) -> Unit, onProfile: () -> Unit, viewModel: HomeViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { viewModel.refresh() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         AppHeader("CureStream", onProfile)
         when {

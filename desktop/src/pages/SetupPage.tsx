@@ -3,11 +3,35 @@ import { useNavigate } from "react-router-dom";
 import { api, errorMessage } from "../api";
 import { useAppStore } from "../store";
 
+const LAST_HOST_KEY = "curestream.lastServerHost";
+const LAST_PORT_KEY = "curestream.lastServerPort";
+
+function initialHost(savedHost?: string): string {
+  try {
+    const stored = localStorage.getItem(LAST_HOST_KEY);
+    if (stored) return stored;
+  } catch {
+    // Seguimos con el servidor guardado o el valor por defecto.
+  }
+  return savedHost || "192.168.68.66";
+}
+
+function initialPort(savedPort?: number): string {
+  try {
+    const stored = localStorage.getItem(LAST_PORT_KEY);
+    if (stored) return stored;
+  } catch {
+    // Seguimos con el servidor guardado o el valor por defecto.
+  }
+  return savedPort ? String(savedPort) : "8096";
+}
+
 export function SetupPage({ embedded = false }: { embedded?: boolean }) {
   const navigate = useNavigate();
   const setServer = useAppStore((state) => state.setServer);
-  const [host, setHost] = useState("192.168.68.66");
-  const [port, setPort] = useState("8096");
+  const savedServer = useAppStore((state) => state.server);
+  const [host, setHost] = useState(() => initialHost(savedServer?.host));
+  const [port, setPort] = useState(() => initialPort(savedServer?.port));
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -17,6 +41,12 @@ export function SetupPage({ embedded = false }: { embedded?: boolean }) {
     setBusy(true);
     setError("");
     setMessage("");
+    try {
+      localStorage.setItem(LAST_HOST_KEY, host.trim());
+      localStorage.setItem(LAST_PORT_KEY, port);
+    } catch {
+      // El formulario sigue funcionando aunque no se pueda recordar el último servidor.
+    }
     try {
       const portNumber = Number(port);
       const health = await api.testConnection(host, portNumber);

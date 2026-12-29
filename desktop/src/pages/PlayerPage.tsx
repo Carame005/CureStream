@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../api";
 import { PlayerControls } from "../components/PlayerControls";
 import { ErrorState, LoadingState } from "../components/States";
 import type { MediaItem, PlaybackSession } from "../types";
+import { loadLastWatched, saveLastWatched } from "../watchState";
 import { isAppFullscreen, onWindowResized, setAppFullscreen } from "../window";
 
 function ticksFromSeconds(seconds: number): number {
   return Math.round(seconds * 10_000_000);
 }
+
+const MOUSE_SHOW_THRESHOLD = 20;
 
 export function PlayerPage() {
   const { itemId = "" } = useParams();
@@ -16,6 +19,8 @@ export function PlayerPage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const idleTimer = useRef<number | null>(null);
+  const pointerRef = useRef<{ x: number; y: number } | null>(null);
+  const lastWatchSaveRef = useRef(0);
   const [item, setItem] = useState<MediaItem | null>(null);
   const [playback, setPlayback] = useState<PlaybackSession | null>(null);
   const [episodes, setEpisodes] = useState<MediaItem[]>([]);
@@ -40,6 +45,10 @@ export function PlayerPage() {
         if (cancelled) return;
         setItem(detail);
         setPlayback(session);
+        const existing = loadLastWatched();
+        const keepLocalPosition =
+          existing?.item.id === itemId && existing.positionTicks > session.startPositionTicks;
+        if (!keepLocalPosition) saveLastWatched(detail, session.startPositionTicks);
         if (detail.seriesId && detail.seasonId) {
           setEpisodes(await api.getEpisodes(detail.seriesId, detail.seasonId));
         }
@@ -56,7 +65,14 @@ export function PlayerPage() {
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !playback) return;
-    const start = playback.startPositionTicks / 10_000_000;
+    let start = playback.startPositionTicks / 10_000_000;
+    const last = loadLastWatched();
+    if (last?.item.id === itemId) {
+      const localStart = last.positionTicks / 10_000_000;
+      const runSeconds = item?.runTimeTicks ? item.runTimeTicks / 10_000_000 : 0;
+      const resumable = runSeconds <= 0 || localStart < runSeconds * 0.9;
+      if (resumable && localStart > start) start = localStart;
+    }
     const onLoaded = () => {
       if (start > 0 && start < video.duration) video.currentTime = start;
       setDuration(video.duration || 0);
@@ -64,6 +80,11 @@ export function PlayerPage() {
     const onTime = () => {
       setCurrentTime(video.currentTime);
       setPaused(video.paused);
+      const now = Date.now();
+      if (item && now - lastWatchSaveRef.current > 1000) {
+        lastWatchSaveRef.current = now;
+        saveLastWatched(item, ticksFromSeconds(video.currentTime));
+      }
     };
     video.addEventListener("loadedmetadata", onLoaded);
     video.addEventListener("timeupdate", onTime);
@@ -74,24 +95,60 @@ export function PlayerPage() {
       video.removeEventListener("timeupdate", onTime);
       video.removeEventListener("play", onTime);
       video.removeEventListener("pause", onTime);
+      if (item) saveLastWatched(item, ticksFromSeconds(video.currentTime));
     };
-  }, [playback]);
+  }, [playback, item, itemId]);
 
   useEffect(() => {
     if (!playback) return;
     const timer = window.setInterval(() => {
       const video = videoRef.current;
       if (!video) return;
+      const positionTicks = ticksFromSeconds(video.currentTime);
+      saveLastWatched(item, positionTicks);
       void api.reportProgress(
         playback.itemId,
         playback.mediaSourceId,
         playback.playSessionId,
-        ticksFromSeconds(video.currentTime),
+        positionTicks,
         video.paused,
       );
     }, 10000);
     return () => window.clearInterval(timer);
-  }, [playback]);
+  }, [playback, item]);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const video = videoRef.current;
+      if (!video) return;
+      if (event.code === "Space" || event.key === " ") {
+        event.preventDefault();
+        if (target?.tagName === "BUTTON") target.blur();
+        if (video.paused) void video.play();
+        else video.pause();
+        bumpIdle();
+      } else if (event.code === "ArrowLeft" || event.code === "ArrowRight") {
+        event.preventDefault();
+        if (target?.tagName === "BUTTON") target.blur();
+        const delta = event.code === "ArrowLeft" ? -10 : 10;
+        const limit = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : Number.MAX_SAFE_INTEGER;
+        video.currentTime = Math.min(Math.max(0, video.currentTime + delta), limit);
+        bumpIdle();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -152,6 +209,18 @@ export function PlayerPage() {
     idleTimer.current = window.setTimeout(() => setIdle(true), 2500);
   }
 
+  function handleStageMouseMove(event: ReactMouseEvent<HTMLDivElement>) {
+    const position = { x: event.clientX, y: event.clientY };
+    if (idle && !paused) {
+      const anchor = pointerRef.current;
+      if (anchor && Math.hypot(position.x - anchor.x, position.y - anchor.y) < MOUSE_SHOW_THRESHOLD) {
+        return;
+      }
+    }
+    pointerRef.current = position;
+    bumpIdle();
+  }
+
   async function toggleFullscreen() {
     bumpIdle();
     const next = !fullscreen;
@@ -180,11 +249,13 @@ export function PlayerPage() {
   async function stopAndLeave() {
     const video = videoRef.current;
     if (playback && video) {
+      const positionTicks = ticksFromSeconds(video.currentTime);
+      saveLastWatched(item, positionTicks);
       await api.reportStopped(
         playback.itemId,
         playback.mediaSourceId,
         playback.playSessionId,
-        ticksFromSeconds(video.currentTime),
+        positionTicks,
       );
     }
     navigate(item ? `/item/${item.id}` : "/");
@@ -203,11 +274,13 @@ export function PlayerPage() {
     if (!next) return;
     const video = videoRef.current;
     if (playback && video) {
+      const positionTicks = ticksFromSeconds(video.currentTime);
+      saveLastWatched(item, positionTicks);
       await api.reportStopped(
         playback.itemId,
         playback.mediaSourceId,
         playback.playSessionId,
-        ticksFromSeconds(video.currentTime),
+        positionTicks,
       );
     }
     navigate(`/play/${next.id}`);
@@ -223,7 +296,7 @@ export function PlayerPage() {
       <div
         ref={stageRef}
         className={`player-stage${idle && !paused ? " idle" : ""}`}
-        onMouseMove={bumpIdle}
+        onMouseMove={handleStageMouseMove}
         onFocus={bumpIdle}
       >
         <video ref={videoRef} src={playback.streamUrl} autoPlay />

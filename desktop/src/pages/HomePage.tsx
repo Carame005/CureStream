@@ -7,6 +7,7 @@ import { MediaCard } from "../components/MediaCard";
 import { MediaCarousel } from "../components/MediaCarousel";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
 import type { MediaItem } from "../types";
+import { mergeLastWatched } from "../watchState";
 
 export function HomePage() {
   const [resume, setResume] = useState<MediaItem[]>([]);
@@ -35,7 +36,7 @@ export function HomePage() {
         seriesView ? seriesCatalog(seriesView.id) : Promise.resolve([]),
         moviesView ? api.getLibraryItems(moviesView.id) : Promise.resolve([]),
       ]);
-      setResume(nextResume);
+      setResume(mergeLastWatched(nextResume));
       setLatest(nextLatest);
       setSeries(nextSeries);
       setMovies(nextMovies);

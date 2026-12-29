@@ -67,10 +67,12 @@ class ThemeViewModel @Inject constructor(private val repository: JellyfinReposit
 @HiltViewModel
 class ServerViewModel @Inject constructor(private val repository: JellyfinRepository) : ViewModel() {
     private val _state = MutableStateFlow(
-        ServerUi(
-            host = repository.savedServer()?.host ?: "192.168.68.66",
-            port = repository.savedServer()?.port?.toString() ?: "8096",
-        ),
+        (repository.lastServerInput() ?: repository.savedServer()).let { saved ->
+            ServerUi(
+                host = saved?.host ?: "192.168.68.66",
+                port = (saved?.port ?: 8096).toString(),
+            )
+        },
     )
     val state: StateFlow<ServerUi> = _state
     fun onHost(value: String) { _state.value = _state.value.copy(host = value) }
@@ -128,7 +130,6 @@ suspend fun loadSeriesCatalog(repository: JellyfinRepository, parentId: String):
 class HomeViewModel @Inject constructor(private val repository: JellyfinRepository) : ViewModel() {
     private val _state = MutableStateFlow(HomeUi())
     val state: StateFlow<HomeUi> = _state
-    init { refresh() }
     fun imageUrl(id: String) = repository.imageUrl(id)
     fun backdropUrl(item: MediaItem): String? {
         val id = item.backdropItemId ?: return if (item.hasPrimaryImage) repository.imageUrl(item.id) else null
@@ -144,7 +145,7 @@ class HomeViewModel @Inject constructor(private val repository: JellyfinReposito
                 val moviesView = views.firstOrNull { it.collectionType == "movies" }
                 _state.value = HomeUi(
                     loading = false,
-                    resume = repository.resume(),
+                    resume = resumeWithLastWatched(),
                     latest = repository.latest(),
                     series = seriesView?.let { loadSeriesCatalog(repository, it.id) }.orEmpty(),
                     movies = moviesView?.let { repository.items(it.id) }.orEmpty(),
@@ -154,6 +155,19 @@ class HomeViewModel @Inject constructor(private val repository: JellyfinReposito
                 _state.value = HomeUi(loading = false, error = error.message ?: "No se pudo cargar el inicio")
             }
         }
+    }
+    private suspend fun resumeWithLastWatched(): List<MediaItem> {
+        val items = repository.resume()
+        val (itemId, positionMs) = repository.lastWatched() ?: return items
+        val existing = items.firstOrNull { it.id == itemId }
+        val detail = existing ?: runCatching { repository.item(itemId) }.getOrNull() ?: return items
+        if (detail.type != "Episode" && detail.type != "Movie") return items
+        val updated = detail.copy(
+            playbackPositionTicks = positionMs * 10_000,
+            played = false,
+            playedPercentage = null,
+        )
+        return listOf(updated) + items.filter { it.id != itemId }
     }
 }
 
@@ -350,11 +364,20 @@ class PlayerViewModel @Inject constructor(private val repository: JellyfinReposi
         viewModelScope.launch {
             try {
                 val item = repository.item(itemId)
-                val playback = repository.preparePlayback(itemId)
+                val prepared = repository.preparePlayback(itemId)
+                val last = repository.lastWatched()
+                val localStart = if (last?.first == itemId) last.second else 0L
+                val limit = item.runTimeTicks?.let { it / 10_000 * 9 / 10 }
+                val playback = if (localStart > prepared.startPositionMs && (limit == null || localStart <= limit)) {
+                    prepared.copy(startPositionMs = localStart)
+                } else {
+                    prepared
+                }
                 val episodes = if (item.seriesId != null && item.seasonId != null) {
                     repository.episodes(item.seriesId, item.seasonId)
                 } else emptyList()
                 _state.value = PlayerUi(title = item.name, playback = playback, episodes = episodes)
+                repository.saveLastWatched(itemId, playback.startPositionMs)
             } catch (error: Exception) {
                 _state.value = PlayerUi(error = error.message ?: "No se pudo reproducir")
             }
@@ -362,10 +385,12 @@ class PlayerViewModel @Inject constructor(private val repository: JellyfinReposi
     }
     fun progress(positionMs: Long, paused: Boolean) {
         val playback = _state.value.playback ?: return
+        repository.saveLastWatched(playback.itemId, positionMs)
         viewModelScope.launch { runCatching { repository.reportProgress(playback, positionMs, paused) } }
     }
     fun stop(positionMs: Long) {
         val playback = _state.value.playback ?: return
+        repository.saveLastWatched(playback.itemId, positionMs)
         viewModelScope.launch { runCatching { repository.reportStopped(playback, positionMs) } }
     }
     fun previous(): String? = sibling(-1)

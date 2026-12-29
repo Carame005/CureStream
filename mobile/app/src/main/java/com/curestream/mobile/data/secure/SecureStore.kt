@@ -44,6 +44,31 @@ class SecureStore @Inject constructor(
         return ServerConfig(host, port)
     }
 
+    fun saveLastServerInput(config: ServerConfig) {
+        prefs.edit()
+            .putString("lastServerHost", config.host)
+            .putInt("lastServerPort", config.port)
+            .apply()
+    }
+
+    fun lastServerInput(): ServerConfig? {
+        val host = prefs.getString("lastServerHost", null) ?: return null
+        val port = prefs.getInt("lastServerPort", 8096)
+        return ServerConfig(host, port)
+    }
+
+    fun saveLastWatched(itemId: String, positionMs: Long) {
+        prefs.edit()
+            .putString("lastWatchedItemId", itemId)
+            .putLong("lastWatchedPositionMs", positionMs)
+            .apply()
+    }
+
+    fun lastWatched(): Pair<String, Long>? {
+        val itemId = prefs.getString("lastWatchedItemId", null) ?: return null
+        return itemId to prefs.getLong("lastWatchedPositionMs", 0L)
+    }
+
     fun saveSession(session: Session) {
         prefs.edit()
             .putString("userId", session.userId)

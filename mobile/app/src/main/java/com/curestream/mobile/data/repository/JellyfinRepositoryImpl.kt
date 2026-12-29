@@ -35,9 +35,22 @@ class JellyfinRepositoryImpl @Inject constructor(
 
     override fun savedServer(): ServerConfig? = store.server()
 
+    override fun lastServerInput(): ServerConfig? = store.lastServerInput()
+
+    override fun saveLastServerInput(config: ServerConfig) {
+        store.saveLastServerInput(config)
+    }
+
+    override fun lastWatched(): Pair<String, Long>? = store.lastWatched()
+
+    override fun saveLastWatched(itemId: String, positionMs: Long) {
+        store.saveLastWatched(itemId, positionMs)
+    }
+
     override fun currentSession(): Session? = store.session()
 
     override suspend fun saveServer(config: ServerConfig): HealthStatus {
+        store.saveLastServerInput(config)
         val status = health(config)
         if (status.reachable) {
             val previous = store.server()

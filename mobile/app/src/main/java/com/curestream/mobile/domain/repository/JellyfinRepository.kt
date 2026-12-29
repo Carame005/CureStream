@@ -9,6 +9,10 @@ import com.curestream.mobile.domain.model.ThemePreference
 
 interface JellyfinRepository {
     fun savedServer(): ServerConfig?
+    fun lastServerInput(): ServerConfig?
+    fun saveLastServerInput(config: ServerConfig)
+    fun lastWatched(): Pair<String, Long>?
+    fun saveLastWatched(itemId: String, positionMs: Long)
     fun currentSession(): Session?
     suspend fun saveServer(config: ServerConfig): HealthStatus
     suspend fun health(config: ServerConfig): HealthStatus
